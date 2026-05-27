@@ -1,0 +1,12 @@
+name: hello-nodejs
+runtime: nodejs20
+handler: index.handler
+memory: 128Mi
+timeout: 30
+triggers:
+  - type: http
+    http:
+      path: /
+      methods: [GET, POST]
+      auth: false
+

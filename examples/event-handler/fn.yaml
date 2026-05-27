@@ -1,0 +1,44 @@
+name: event-handler
+runtime: go1.22
+handler: main.Handler
+memory: 256Mi
+timeout: 60
+
+scaling:
+  minReplicas: 0
+  maxReplicas: 20
+  scaleToZero: true
+  cooldownSeconds: 120
+  provider: keda
+
+env:
+  LOG_LEVEL: info
+  APP_ENV: production
+  IDEMPOTENCY_STORE: redis
+
+secrets:
+  - name: kafka-credentials
+    env: KAFKA_SASL_PASSWORD
+  - name: redis-credentials
+    env: REDIS_URL
+
+triggers:
+  - type: kafka
+    kafka:
+      brokers:
+        - kafka-broker-0.kafka.svc.cluster.local:9092
+        - kafka-broker-1.kafka.svc.cluster.local:9092
+      topic: orders
+      consumerGroup: kube-fn-event-handler
+      lagThreshold: 100
+      sasl:
+        mechanism: SCRAM-SHA-512
+        user: kube-fn
+        passwordSecretRef:
+          name: kafka-credentials
+          key: KAFKA_SASL_PASSWORD
+      tls: true
+
+build:
+  dockerfile: auto
+  cache: true

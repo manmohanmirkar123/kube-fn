@@ -1,0 +1,3 @@
+name: hello-ruby
+runtime: ruby3.2
+handler: app

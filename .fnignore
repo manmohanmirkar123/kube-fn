@@ -1,0 +1,124 @@
+# kube-fn source package ignore patterns
+# Syntax matches .gitignore — globs are matched relative to the project root.
+
+# Version control
+.git/
+.gitignore
+.gitattributes
+
+# kube-fn metadata
+fn.yaml
+.fnignore
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+.env
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+*.egg
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnp/
+.pnp.js
+dist/
+.next/
+.nuxt/
+.cache/
+
+# Go
+vendor/
+*.test
+*.out
+bin/
+
+# Rust
+target/
+
+# Java / Maven / Gradle
+target/
+build/
+*.class
+*.jar
+*.war
+*.ear
+.gradle/
+gradle/
+
+# Ruby
+.bundle/
+vendor/bundle
+*.gem
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.editorconfig
+
+# Secrets and environment files
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+
+# Test artifacts
+test/
+tests/
+__tests__/
+spec/
+*.test.*
+*.spec.*
+coverage/
+
+# Documentation
+docs/
+*.md
+LICENSE
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+Jenkinsfile
+.circleci/
+.travis.yml
+
+# Docker (avoid including large layer caches or compose files)
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# Terraform / Infrastructure
+*.tf
+*.tfstate
+*.tfvars
+.terraform/
+
+# Miscellaneous
+*.log
+*.tmp
+*.bak
+*.orig
+tmp/
+temp/

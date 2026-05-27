@@ -1,0 +1,12 @@
+name: hello-java
+runtime: java21
+handler: io.kubefn.Handler
+memory: 512Mi
+timeout: 60
+triggers:
+  - type: http
+    http:
+      path: /
+      methods: [GET, POST]
+      auth: false
+

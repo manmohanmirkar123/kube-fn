@@ -1,0 +1,110 @@
+{{- if .Values.installCRDs }}
+---
+# Source: deploy/crds/function.yaml (Helm-templated)
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: functions.fn.kube-fn.io
+  annotations:
+    helm.sh/resource-policy: keep
+    {{- include "kube-fn.labels" . | nindent 4 }}
+spec:
+  group: fn.kube-fn.io
+  names:
+    kind: Function
+    listKind: FunctionList
+    plural: functions
+    singular: function
+    shortNames: [fn]
+    categories: [kube-fn]
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Runtime
+          type: string
+          jsonPath: .spec.runtime
+        - name: Status
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="Ready")].reason'
+        - name: Replicas
+          type: integer
+          jsonPath: .status.readyReplicas
+        - name: URL
+          type: string
+          jsonPath: .status.url
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [runtime, handler]
+              properties:
+                runtime:
+                  type: string
+                  enum: [python3.11, python3.12, nodejs18, nodejs20, go1.21, go1.22,
+                          java17, java21, ruby3.2, rust1.76, wasm]
+                handler:
+                  type: string
+                image:
+                  type: string
+                env:
+                  type: array
+                  items:
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                resources:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                scaling:
+                  type: object
+                  properties:
+                    minReplicas:
+                      type: integer
+                      minimum: 0
+                      default: 0
+                    maxReplicas:
+                      type: integer
+                      minimum: 1
+                      default: 10
+                    scaleToZero:
+                      type: boolean
+                      default: true
+                    cooldownSeconds:
+                      type: integer
+                      default: 60
+                    provider:
+                      type: string
+                      enum: [hpa, keda]
+                      default: keda
+                triggers:
+                  type: array
+                  items:
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                build:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                traffic:
+                  type: array
+                  items:
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                timeout:
+                  type: integer
+                  default: 30
+                revisionHistoryLimit:
+                  type: integer
+                  default: 10
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+{{- end }}

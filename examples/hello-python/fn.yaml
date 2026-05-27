@@ -1,0 +1,30 @@
+name: hello-python
+runtime: python3.11
+handler: app.handler
+memory: 256Mi
+timeout: 30
+
+scaling:
+  minReplicas: 0
+  maxReplicas: 10
+  scaleToZero: true
+  cooldownSeconds: 60
+  provider: keda
+
+env:
+  LOG_LEVEL: info
+  APP_ENV: production
+
+secrets:
+  - name: app-secrets
+    env: DATABASE_URL
+
+triggers:
+  - type: http
+    http:
+      path: /
+      methods:
+        - GET
+        - POST
+      cors: true
+      auth: false

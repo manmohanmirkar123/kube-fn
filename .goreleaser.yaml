@@ -1,0 +1,171 @@
+version: 2
+
+project_name: kube-fn
+
+before:
+  hooks:
+    - go mod tidy
+    - go generate ./...
+
+builds:
+  - id: fn
+    main: ./cmd/fn
+    binary: fn
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    goarm: ["7"]
+    ldflags:
+      - -s -w
+      - -X github.com/manmohanmirkar123/kube-fn/internal/version.Version={{.Version}}
+      - -X github.com/manmohanmirkar123/kube-fn/internal/version.Commit={{.Commit}}
+      - -X github.com/manmohanmirkar123/kube-fn/internal/version.Date={{.Date}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+  - id: operator
+    main: ./controller/cmd/manager
+    binary: kube-fn-operator
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+      - -X github.com/manmohanmirkar123/kube-fn/internal/version.Version={{.Version}}
+      - -X github.com/manmohanmirkar123/kube-fn/internal/version.Commit={{.Commit}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+  - id: gateway
+    main: ./gateway/cmd
+    binary: kube-fn-gateway
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+      - -X github.com/manmohanmirkar123/kube-fn/internal/version.Version={{.Version}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: fn-cli
+    builds: [fn]
+    name_template: "fn_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format: tar.gz
+    format_overrides:
+      - goos: windows
+        format: zip
+    files:
+      - LICENSE
+      - README.md
+
+dockers:
+  - id: operator-amd64
+    ids: [operator]
+    image_templates:
+      - "ghcr.io/kube-fn/kube-fn/operator:{{ .Tag }}-amd64"
+      - "ghcr.io/kube-fn/kube-fn/operator:latest-amd64"
+    dockerfile: controller/Dockerfile
+    use: buildx
+    build_flag_templates:
+      - "--platform=linux/amd64"
+      - "--label=org.opencontainers.image.version={{ .Version }}"
+      - "--label=org.opencontainers.image.revision={{ .Commit }}"
+
+  - id: operator-arm64
+    ids: [operator]
+    image_templates:
+      - "ghcr.io/kube-fn/kube-fn/operator:{{ .Tag }}-arm64"
+      - "ghcr.io/kube-fn/kube-fn/operator:latest-arm64"
+    dockerfile: controller/Dockerfile
+    use: buildx
+    build_flag_templates:
+      - "--platform=linux/arm64"
+      - "--label=org.opencontainers.image.version={{ .Version }}"
+
+  - id: gateway-amd64
+    ids: [gateway]
+    image_templates:
+      - "ghcr.io/kube-fn/kube-fn/gateway:{{ .Tag }}-amd64"
+      - "ghcr.io/kube-fn/kube-fn/gateway:latest-amd64"
+    dockerfile: gateway/Dockerfile
+    use: buildx
+    build_flag_templates:
+      - "--platform=linux/amd64"
+
+  - id: gateway-arm64
+    ids: [gateway]
+    image_templates:
+      - "ghcr.io/kube-fn/kube-fn/gateway:{{ .Tag }}-arm64"
+      - "ghcr.io/kube-fn/kube-fn/gateway:latest-arm64"
+    dockerfile: gateway/Dockerfile
+    use: buildx
+    build_flag_templates:
+      - "--platform=linux/arm64"
+
+docker_manifests:
+  - name_template: "ghcr.io/kube-fn/kube-fn/operator:{{ .Tag }}"
+    image_templates:
+      - "ghcr.io/kube-fn/kube-fn/operator:{{ .Tag }}-amd64"
+      - "ghcr.io/kube-fn/kube-fn/operator:{{ .Tag }}-arm64"
+  - name_template: "ghcr.io/kube-fn/kube-fn/operator:latest"
+    image_templates:
+      - "ghcr.io/kube-fn/kube-fn/operator:latest-amd64"
+      - "ghcr.io/kube-fn/kube-fn/operator:latest-arm64"
+  - name_template: "ghcr.io/kube-fn/kube-fn/gateway:{{ .Tag }}"
+    image_templates:
+      - "ghcr.io/kube-fn/kube-fn/gateway:{{ .Tag }}-amd64"
+      - "ghcr.io/kube-fn/kube-fn/gateway:{{ .Tag }}-arm64"
+  - name_template: "ghcr.io/kube-fn/kube-fn/gateway:latest"
+    image_templates:
+      - "ghcr.io/kube-fn/kube-fn/gateway:latest-amd64"
+      - "ghcr.io/kube-fn/kube-fn/gateway:latest-arm64"
+
+checksum:
+  name_template: "checksums.txt"
+
+signs:
+  - artifacts: checksum
+    args:
+      - "--batch"
+      - "--local-user={{ .Env.GPG_FINGERPRINT }}"
+      - "--output=${signature}"
+      - "--detach-sign=${artifact}"
+
+sboms:
+  - artifacts: archive
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "merge conflict"
+      - Merge pull request
+      - Merge remote-tracking branch
+  groups:
+    - title: "New Features"
+      regexp: "^feat"
+      order: 0
+    - title: "Bug Fixes"
+      regexp: "^fix"
+      order: 1
+    - title: "Performance"
+      regexp: "^perf"
+      order: 2
+    - title: Other
+      order: 999
+
+release:
+  github:
+    owner: kube-fn
+    name: kube-fn
+  draft: false
+  prerelease: auto
+  name_template: "kube-fn {{ .Tag }}"
+  extra_files:
+    - glob: helm/kube-fn/Chart.yaml

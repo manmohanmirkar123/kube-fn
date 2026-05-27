@@ -1,0 +1,189 @@
+## kube-fn Helm chart values
+## Ref: https://github.com/manmohanmirkar123/kube-fn
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Global
+# ──────────────────────────────────────────────────────────────────────────────
+global:
+  clusterDomain: cluster.local
+  registry: ghcr.io
+  imagePullSecrets: []
+  storageClass: ""
+
+# Install CRDs when deploying the chart (disable if managing CRDs separately)
+installCRDs: true
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Operator
+# ──────────────────────────────────────────────────────────────────────────────
+operator:
+  enabled: true
+  image:
+    repository: ghcr.io/kube-fn/operator
+    tag: ""  # Defaults to .Chart.AppVersion
+    pullPolicy: IfNotPresent
+  replicas: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  logLevel: info
+  watchNamespace: ""  # Empty = all namespaces
+  leaderElect: true
+  metrics:
+    enabled: true
+    port: 8080
+    serviceMonitor:
+      enabled: false
+      interval: 30s
+      labels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+  securityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Gateway
+# ──────────────────────────────────────────────────────────────────────────────
+gateway:
+  enabled: true
+  image:
+    repository: ghcr.io/kube-fn/gateway
+    tag: ""
+    pullPolicy: IfNotPresent
+  replicas: 3
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  service:
+    type: ClusterIP
+    httpPort: 80
+    httpsPort: 443
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    hosts:
+      - host: api.fn.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: fn-gateway-tls
+        hosts:
+          - api.fn.example.com
+  auth:
+    mode: none  # none, jwt, oidc
+    jwksURL: ""
+  cors:
+    enabled: true
+    origins: "*"
+    methods: "GET,POST,PUT,DELETE,PATCH,OPTIONS"
+  rateLimit:
+    enabled: true
+    requestsPerMinute: 1000
+  hpa:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 60
+  nodeSelector: {}
+  tolerations: []
+  podAnnotations: {}
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Builder
+# ──────────────────────────────────────────────────────────────────────────────
+builder:
+  defaultBuilder: buildpacks  # buildpacks, kaniko, buildkit
+  namespace: fn-system
+  registry:
+    url: ghcr.io
+    credentialsSecret: fn-registry-credentials
+    pushHost: kind-registry:5000   # in-cluster push URL used by build Jobs
+    pullHost: localhost:5001        # image URI prefix used by k8s Deployments
+  buildpacks:
+    builderImage: paketobuildpacks/builder-jammy-base:latest
+    cacheEnabled: true
+  kaniko:
+    image: gcr.io/kaniko-project/executor:v1.21.0
+    cacheEnabled: true
+    insecureRegistry: false
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Autoscaler
+# ──────────────────────────────────────────────────────────────────────────────
+autoscaler:
+  provider: keda  # hpa or keda
+  keda:
+    enabled: true
+  defaultScaleToZero: true
+  defaultCooldownSeconds: 60
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Observability
+# ──────────────────────────────────────────────────────────────────────────────
+observability:
+  prometheus:
+    enabled: true
+    serviceMonitor:
+      enabled: false
+      labels: {}
+  otelCollector:
+    enabled: true
+    image:
+      repository: otel/opentelemetry-collector-contrib
+      tag: "0.97.0"
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+    exporters:
+      traces:
+        endpoint: ""
+      metrics:
+        endpoint: ""
+      logs:
+        endpoint: ""
+
+# ──────────────────────────────────────────────────────────────────────────────
+# cert-manager (optional dependency)
+# ──────────────────────────────────────────────────────────────────────────────
+cert-manager:
+  enabled: false
+  installCRDs: true
+
+# ──────────────────────────────────────────────────────────────────────────────
+# KEDA (optional dependency)
+# ──────────────────────────────────────────────────────────────────────────────
+keda:
+  enabled: false
+
+# ──────────────────────────────────────────────────────────────────────────────
+# RBAC
+# ──────────────────────────────────────────────────────────────────────────────
+rbac:
+  create: true
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Network Policies
+# ──────────────────────────────────────────────────────────────────────────────
+networkPolicy:
+  enabled: false

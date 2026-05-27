@@ -1,0 +1,388 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: functions.fn.kube-fn.io
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.14.0
+spec:
+  group: fn.kube-fn.io
+  names:
+    kind: Function
+    listKind: FunctionList
+    plural: functions
+    singular: function
+    shortNames:
+      - fn
+    categories:
+      - kube-fn
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+        scale:
+          specReplicasPath: .spec.scaling.minReplicas
+          statusReplicasPath: .status.readyReplicas
+      additionalPrinterColumns:
+        - name: Runtime
+          type: string
+          jsonPath: .spec.runtime
+        - name: Status
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="Ready")].reason'
+        - name: Replicas
+          type: integer
+          jsonPath: .status.readyReplicas
+        - name: URL
+          type: string
+          jsonPath: .status.url
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required:
+                - runtime
+                - handler
+              properties:
+                runtime:
+                  type: string
+                  enum:
+                    - python3.11
+                    - python3.12
+                    - nodejs18
+                    - nodejs20
+                    - go1.21
+                    - go1.22
+                    - java17
+                    - java21
+                    - ruby3.2
+                    - rust1.76
+                    - rust1.85
+                    - wasm
+                handler:
+                  type: string
+                  minLength: 1
+                image:
+                  type: string
+                env:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - name
+                    properties:
+                      name:
+                        type: string
+                      value:
+                        type: string
+                      valueFrom:
+                        type: object
+                        properties:
+                          secretKeyRef:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              key:
+                                type: string
+                          configMapKeyRef:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              key:
+                                type: string
+                envFrom:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      secretRef:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                      configMapRef:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                resources:
+                  type: object
+                  properties:
+                    requests:
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                    limits:
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                    gpu:
+                      type: object
+                      required:
+                        - count
+                      properties:
+                        count:
+                          type: integer
+                          minimum: 1
+                        type:
+                          type: string
+                scaling:
+                  type: object
+                  properties:
+                    minReplicas:
+                      type: integer
+                      minimum: 0
+                      maximum: 1000
+                      default: 0
+                    maxReplicas:
+                      type: integer
+                      minimum: 1
+                      maximum: 1000
+                      default: 10
+                    targetCPUUtilization:
+                      type: integer
+                      default: 70
+                    targetConcurrency:
+                      type: integer
+                    scaleToZero:
+                      type: boolean
+                      default: true
+                    cooldownSeconds:
+                      type: integer
+                      default: 60
+                    coldStartBufferReplicas:
+                      type: integer
+                    provider:
+                      type: string
+                      enum:
+                        - hpa
+                        - keda
+                      default: keda
+                triggers:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - name
+                      - type
+                    properties:
+                      name:
+                        type: string
+                      type:
+                        type: string
+                        enum:
+                          - http
+                          - kafka
+                          - nats
+                          - cron
+                          - webhook
+                      http:
+                        type: object
+                        properties:
+                          path:
+                            type: string
+                            default: "/"
+                          methods:
+                            type: array
+                            items:
+                              type: string
+                          cors:
+                            type: boolean
+                          auth:
+                            type: boolean
+                          timeout:
+                            type: integer
+                      kafka:
+                        type: object
+                        required:
+                          - brokers
+                          - topic
+                          - consumerGroup
+                        properties:
+                          brokers:
+                            type: array
+                            items:
+                              type: string
+                          topic:
+                            type: string
+                          consumerGroup:
+                            type: string
+                          lagThreshold:
+                            type: integer
+                            default: 10
+                          tls:
+                            type: boolean
+                      nats:
+                        type: object
+                        required:
+                          - url
+                          - subject
+                        properties:
+                          url:
+                            type: string
+                          subject:
+                            type: string
+                          queueGroup:
+                            type: string
+                          maxMessages:
+                            type: integer
+                            default: 10
+                      cron:
+                        type: object
+                        required:
+                          - schedule
+                        properties:
+                          schedule:
+                            type: string
+                          timezone:
+                            type: string
+                            default: UTC
+                          desiredReplicas:
+                            type: integer
+                            default: 1
+                      webhook:
+                        type: object
+                        required:
+                          - path
+                        properties:
+                          path:
+                            type: string
+                          events:
+                            type: array
+                            items:
+                              type: string
+                build:
+                  type: object
+                  required:
+                    - source
+                    - pushTo
+                  properties:
+                    source:
+                      type: object
+                      properties:
+                        git:
+                          type: object
+                          required:
+                            - url
+                          properties:
+                            url:
+                              type: string
+                            branch:
+                              type: string
+                              default: main
+                            commit:
+                              type: string
+                        upload:
+                          type: object
+                          required:
+                            - configMapRef
+                          properties:
+                            configMapRef:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                    builder:
+                      type: string
+                      enum:
+                        - buildpacks
+                        - kaniko
+                        - buildkit
+                      default: buildpacks
+                    builderImage:
+                      type: string
+                    pushTo:
+                      type: object
+                      required:
+                        - registry
+                        - imageName
+                      properties:
+                        registry:
+                          type: string
+                        imageName:
+                          type: string
+                        insecure:
+                          type: boolean
+                    buildArgs:
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                    cacheEnabled:
+                      type: boolean
+                      default: true
+                traffic:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - revisionName
+                      - weight
+                    properties:
+                      revisionName:
+                        type: string
+                      weight:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+                revisionHistoryLimit:
+                  type: integer
+                  default: 10
+                serviceAccountName:
+                  type: string
+                timeout:
+                  type: integer
+                  minimum: 1
+                  maximum: 900
+                  default: 30
+                concurrency:
+                  type: integer
+                  default: 100
+            status:
+              type: object
+              properties:
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - type
+                      - status
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                      observedGeneration:
+                        type: integer
+                currentRevision:
+                  type: string
+                previousRevision:
+                  type: string
+                readyReplicas:
+                  type: integer
+                url:
+                  type: string
+                lastDeployedAt:
+                  type: string
+                  format: date-time
+                observedGeneration:
+                  type: integer

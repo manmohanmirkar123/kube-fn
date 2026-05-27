@@ -1,0 +1,33 @@
+name: cron-cleanup
+runtime: python3.11
+handler: task.handler
+memory: 512Mi
+timeout: 300
+
+scaling:
+  minReplicas: 0
+  maxReplicas: 1
+  scaleToZero: true
+  cooldownSeconds: 30
+  provider: keda
+
+env:
+  LOG_LEVEL: info
+  APP_ENV: production
+  MAX_RECORD_AGE_DAYS: "30"
+  BATCH_SIZE: "1000"
+  DRY_RUN: "false"
+
+secrets:
+  - name: db-credentials
+    env: DATABASE_URL
+
+triggers:
+  - type: cron
+    cron:
+      schedule: "0 2 * * *"
+      timezone: UTC
+      concurrencyPolicy: Forbid
+
+build:
+  cache: true

@@ -1,0 +1,4 @@
+name: hello-rust
+runtime: rust1.85
+handler: hello-rust   # must match Cargo.toml [package] name
+memory: 64Mi

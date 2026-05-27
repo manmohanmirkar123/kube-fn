@@ -1,0 +1,9 @@
+dependencies:
+- name: cert-manager
+  repository: https://charts.jetstack.io
+  version: v1.20.2
+- name: keda
+  repository: https://kedacore.github.io/charts
+  version: 2.19.0
+digest: sha256:6904a9957a8df58f43cdb6c31d760fdd02cbc2c6e32af3be1b06d57f39232da9
+generated: "2026-05-16T21:33:33.266432+05:30"

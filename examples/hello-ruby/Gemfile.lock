@@ -1,0 +1,17 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    nio4r (2.7.5)
+    puma (6.6.1)
+      nio4r (~> 2.0)
+    rack (3.2.6)
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  puma (~> 6.0)
+  rack (~> 3.0)
+
+BUNDLED WITH
+   1.17.2

@@ -1,0 +1,38 @@
+apiVersion: v2
+name: kube-fn
+version: 0.1.0
+appVersion: "0.1.0"
+description: |
+  Production-grade Kubernetes Serverless Platform.
+  Deploy functions, not YAML. Heroku + AWS Lambda for Kubernetes.
+type: application
+keywords:
+  - serverless
+  - functions
+  - faas
+  - kubernetes
+  - paas
+  - autoscaling
+  - keda
+home: https://github.com/manmohanmirkar123/kube-fn
+sources:
+  - https://github.com/manmohanmirkar123/kube-fn
+maintainers:
+  - name: kube-fn team
+    email: team@kube-fn.io
+    url: https://kube-fn.io
+icon: https://raw.githubusercontent.com/kube-fn/kube-fn/main/docs/assets/logo.png
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/signKey: |
+    fingerprint: ABCDEFGH
+    url: https://kube-fn.io/pgp.asc
+dependencies:
+  - name: cert-manager
+    version: ">=1.14.0"
+    repository: https://charts.jetstack.io
+    condition: cert-manager.enabled
+  - name: keda
+    version: ">=2.13.0"
+    repository: https://kedacore.github.io/charts
+    condition: keda.enabled

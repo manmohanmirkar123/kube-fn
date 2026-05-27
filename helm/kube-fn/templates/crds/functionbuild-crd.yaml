@@ -1,0 +1,130 @@
+{{- if .Values.installCRDs }}
+---
+# Source: deploy/crds/functionbuild.yaml (Helm-templated)
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: functionbuilds.fn.kube-fn.io
+  annotations:
+    helm.sh/resource-policy: keep
+    {{- include "kube-fn.labels" . | nindent 4 }}
+spec:
+  group: fn.kube-fn.io
+  names:
+    kind: FunctionBuild
+    listKind: FunctionBuildList
+    plural: functionbuilds
+    singular: functionbuild
+    shortNames: [fnbuild]
+    categories: [kube-fn]
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Function
+          type: string
+          jsonPath: .spec.functionRef
+        - name: Builder
+          type: string
+          jsonPath: .spec.builder
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [functionRef, source, pushTo]
+              properties:
+                functionRef:
+                  type: string
+                source:
+                  type: object
+                  properties:
+                    git:
+                      type: object
+                      properties:
+                        url:
+                          type: string
+                        branch:
+                          type: string
+                        commit:
+                          type: string
+                    upload:
+                      type: object
+                      properties:
+                        configMapRef:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                builder:
+                  type: string
+                  enum: [buildpacks, kaniko, buildkit]
+                  default: buildpacks
+                builderImage:
+                  type: string
+                pushTo:
+                  type: object
+                  required: [registry, imageName]
+                  properties:
+                    registry:
+                      type: string
+                    imageName:
+                      type: string
+                    insecure:
+                      type: boolean
+                buildArgs:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                resources:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                noCache:
+                  type: boolean
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum: [Pending, Building, Pushed, Failed]
+                imageDigest:
+                  type: string
+                imageURI:
+                  type: string
+                startedAt:
+                  type: string
+                  format: date-time
+                completedAt:
+                  type: string
+                  format: date-time
+                jobRef:
+                  type: string
+                message:
+                  type: string
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+{{- end }}

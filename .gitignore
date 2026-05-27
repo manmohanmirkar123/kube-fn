@@ -1,0 +1,22 @@
+# Claude Code
+.claude/
+CLAUDE.md
+
+# macOS
+.DS_Store
+
+# Build output
+bin/
+
+# Go
+*.test
+*.out
+coverage.html
+vendor/
+
+# Helm chart dependencies
+deploy/charts/
+
+# Local dev artifacts
+kubeconfig
+*.kubeconfig

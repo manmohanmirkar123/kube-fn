@@ -1,0 +1,335 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "description": "",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "__requires": [
+    {"type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0"},
+    {"type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0"},
+    {"type": "panel", "id": "timeseries", "name": "Time series", "version": ""},
+    {"type": "panel", "id": "stat", "name": "Stat", "version": ""},
+    {"type": "panel", "id": "table", "name": "Table", "version": ""},
+    {"type": "panel", "id": "gauge", "name": "Gauge", "version": ""}
+  ],
+  "annotations": {"list": []},
+  "description": "kube-fn Platform Overview — function request rates, latencies, scaling events, build pipeline, and operator health",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0},
+      "id": 100,
+      "title": "Platform Health",
+      "type": "row"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [
+            {"color": "red", "value": null},
+            {"color": "green", "value": 1}
+          ]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {"h": 4, "w": 4, "x": 0, "y": 1},
+      "id": 1,
+      "options": {"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "pluginVersion": "10.0.0",
+      "targets": [{"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "kube_deployment_status_replicas_available{deployment=\"kube-fn-operator\", namespace=\"fn-system\"}", "legendFormat": "Operator Replicas"}],
+      "title": "Operator Up",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [
+            {"color": "red", "value": null},
+            {"color": "green", "value": 1}
+          ]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {"h": 4, "w": 4, "x": 4, "y": 1},
+      "id": 2,
+      "options": {"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "targets": [{"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "kube_deployment_status_replicas_available{deployment=~\"kube-fn-gateway\", namespace=\"fn-system\"}", "legendFormat": "Gateway Replicas"}],
+      "title": "Gateway Up",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 0.01}, {"color": "red", "value": 0.05}]}, "unit": "percentunit"},
+        "overrides": []
+      },
+      "gridPos": {"h": 4, "w": 4, "x": 8, "y": 1},
+      "id": 3,
+      "options": {"colorMode": "background", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "targets": [{"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum(rate(fn_gateway_requests_total{status=~\"5..\"}[5m])) / sum(rate(fn_gateway_requests_total[5m]))", "legendFormat": "Error Rate"}],
+      "title": "Gateway Error Rate",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 10}, {"color": "red", "value": 30}]}, "unit": "short"},
+        "overrides": []
+      },
+      "gridPos": {"h": 4, "w": 4, "x": 12, "y": 1},
+      "id": 4,
+      "options": {"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "targets": [{"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "count(kube_deployment_labels{label_fn_kube_fn_io_function!=\"\"})", "legendFormat": "Deployed Functions"}],
+      "title": "Total Functions",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]}, "unit": "short"},
+        "overrides": []
+      },
+      "gridPos": {"h": 4, "w": 4, "x": 16, "y": 1},
+      "id": 5,
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}},
+      "targets": [{"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum(kube_deployment_status_replicas_available{label_fn_kube_fn_io_function!=\"\"})", "legendFormat": "Running Replicas"}],
+      "title": "Active Replicas",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 5},
+      "id": 101,
+      "title": "Request Metrics",
+      "type": "row"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "reqps"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6},
+      "id": 10,
+      "options": {"legend": {"displayMode": "table", "placement": "bottom"}},
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum by (function, namespace) (rate(fn_requests_total{namespace=~\"$namespace\"}[5m]))", "legendFormat": "{{namespace}}/{{function}}"}
+      ],
+      "title": "Request Rate by Function",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "s"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6},
+      "id": 11,
+      "options": {"legend": {"displayMode": "table", "placement": "bottom"}},
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "histogram_quantile(0.50, sum by (le, function) (rate(fn_request_duration_seconds_bucket{namespace=~\"$namespace\"}[5m])))", "legendFormat": "p50 {{function}}"},
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "histogram_quantile(0.99, sum by (le, function) (rate(fn_request_duration_seconds_bucket{namespace=~\"$namespace\"}[5m])))", "legendFormat": "p99 {{function}}"}
+      ],
+      "title": "Request Latency (p50 / p99)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "percentunit"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 14},
+      "id": 12,
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum by (function) (rate(fn_requests_total{status=~\"5..\", namespace=~\"$namespace\"}[5m])) / sum by (function) (rate(fn_requests_total{namespace=~\"$namespace\"}[5m]))", "legendFormat": "{{function}}"}
+      ],
+      "title": "Error Rate by Function",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "short"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 14},
+      "id": 13,
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum by (function) (rate(fn_cold_starts_total{namespace=~\"$namespace\"}[5m]))", "legendFormat": "{{function}}"}
+      ],
+      "title": "Cold Starts per Second",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 22},
+      "id": 102,
+      "title": "Scaling",
+      "type": "row"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "short"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 23},
+      "id": 20,
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "kube_deployment_status_replicas_available{label_fn_kube_fn_io_function!=\"\", namespace=~\"$namespace\"}", "legendFormat": "{{label_fn_kube_fn_io_function}}"}
+      ],
+      "title": "Replica Count by Function",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "short"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 23},
+      "id": 21,
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum by (function) (increase(fn_scale_to_zero_events_total{namespace=~\"$namespace\"}[1h]))", "legendFormat": "{{function}}"}
+      ],
+      "title": "Scale-to-Zero Events (1h)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 31},
+      "id": 103,
+      "title": "Build Pipeline",
+      "type": "row"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "s"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 32},
+      "id": 30,
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "histogram_quantile(0.50, sum by (le, builder) (rate(fn_build_duration_seconds_bucket[30m])))", "legendFormat": "p50 {{builder}}"},
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "histogram_quantile(0.95, sum by (le, builder) (rate(fn_build_duration_seconds_bucket[30m])))", "legendFormat": "p95 {{builder}}"}
+      ],
+      "title": "Build Duration (p50 / p95)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32},
+      "id": 31,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {"show": false},
+        "showHeader": true
+      },
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum by (function, namespace, phase) (fn_build_total{namespace=~\"$namespace\"})", "legendFormat": "", "format": "table", "instant": true}
+      ],
+      "title": "Build Counts by Function and Phase",
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 40},
+      "id": 104,
+      "title": "Operator",
+      "type": "row"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "ops"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 41},
+      "id": 40,
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum by (controller) (rate(controller_runtime_reconcile_total{namespace=\"fn-system\"}[5m]))", "legendFormat": "{{controller}}"}
+      ],
+      "title": "Reconcile Rate by Controller",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {
+        "defaults": {"color": {"mode": "palette-classic"}, "custom": {"lineWidth": 2}, "unit": "ops"},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 41},
+      "id": 41,
+      "targets": [
+        {"datasource": {"uid": "${DS_PROMETHEUS}"}, "expr": "sum by (controller) (rate(controller_runtime_reconcile_errors_total{namespace=\"fn-system\"}[5m]))", "legendFormat": "{{controller}}"}
+      ],
+      "title": "Reconcile Error Rate by Controller",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 38,
+  "tags": ["kube-fn", "serverless", "kubernetes"],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+        "definition": "label_values(fn_requests_total, namespace)",
+        "hide": 0,
+        "includeAll": true,
+        "multi": true,
+        "name": "namespace",
+        "options": [],
+        "query": {"query": "label_values(fn_requests_total, namespace)", "refId": "StandardVariableQuery"},
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query",
+        "label": "Namespace"
+      },
+      {
+        "current": {},
+        "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+        "definition": "label_values(fn_requests_total{namespace=~\"$namespace\"}, function)",
+        "hide": 0,
+        "includeAll": true,
+        "multi": true,
+        "name": "function",
+        "options": [],
+        "query": {"query": "label_values(fn_requests_total{namespace=~\"$namespace\"}, function)", "refId": "StandardVariableQuery"},
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query",
+        "label": "Function"
+      }
+    ]
+  },
+  "time": {"from": "now-1h", "to": "now"},
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "kube-fn Platform",
+  "uid": "kube-fn-platform",
+  "version": 1
+}

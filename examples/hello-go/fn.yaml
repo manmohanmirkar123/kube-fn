@@ -1,0 +1,12 @@
+name: hello-go
+runtime: go1.22
+handler: main
+memory: 64Mi
+timeout: 10
+triggers:
+  - type: http
+    http:
+      path: /
+      methods: [GET, POST]
+      auth: false
+

@@ -1,0 +1,56 @@
+  ██╗  ██╗██╗   ██╗██████╗ ███████╗       ███████╗███╗   ██╗
+  ██║ ██╔╝██║   ██║██╔══██╗██╔════╝       ██╔════╝████╗  ██║
+  █████╔╝ ██║   ██║██████╔╝█████╗  ██████╗█████╗  ██╔██╗ ██║
+  ██╔═██╗ ██║   ██║██╔══██╗██╔══╝  ╚═════╝██╔══╝  ██║╚██╗██║
+  ██║  ██╗╚██████╔╝██████╔╝███████╗       ██║     ██║ ╚████║
+  ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝       ╚═╝     ╚═╝  ╚═══╝
+
+kube-fn {{ .Chart.AppVersion }} has been installed!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Get the gateway URL:
+{{- if .Values.gateway.ingress.enabled }}
+{{- range .Values.gateway.ingress.hosts }}
+   https://{{ .host }}
+{{- end }}
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kube-fn.fullname" . }}-gateway 8080:80
+   http://localhost:8080
+{{- end }}
+
+2. Install the fn CLI:
+
+   # macOS / Linux
+   curl -sSL https://raw.githubusercontent.com/kube-fn/kube-fn/main/hack/install.sh | sh
+
+   # Go install
+   go install github.com/kube-fn/kube-fn/cmd/fn@latest
+
+3. Configure the CLI:
+{{- if .Values.gateway.ingress.enabled }}
+{{- range .Values.gateway.ingress.hosts }}
+   fn config set api-server https://{{ .host }}
+{{- end }}
+{{- else }}
+   fn config set api-server http://localhost:8080
+{{- end }}
+
+4. Deploy your first function:
+
+   mkdir my-api && cd my-api
+   cat > app.py << 'EOF'
+   def handler(event, context):
+       return {"statusCode": 200, "body": "Hello from kube-fn!"}
+   EOF
+   echo "requests" > requirements.txt
+
+   fn init my-api
+   fn deploy
+   fn status my-api
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Documentation: https://docs.kube-fn.io
+GitHub:        https://github.com/kube-fn/kube-fn
+Slack:         https://kube-fn.slack.com

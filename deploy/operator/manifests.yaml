@@ -1,0 +1,251 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fn-system
+  labels:
+    app.kubernetes.io/managed-by: kube-fn
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fn-operator
+  namespace: fn-system
+  labels:
+    app.kubernetes.io/name: fn-operator
+    app.kubernetes.io/managed-by: kube-fn
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: fn-operator
+  labels:
+    app.kubernetes.io/name: fn-operator
+    app.kubernetes.io/managed-by: kube-fn
+rules:
+  # CRDs
+  - apiGroups: ["fn.kube-fn.io"]
+    resources: ["functions", "functions/status", "functions/finalizers",
+                "revisions", "revisions/status", "revisions/finalizers",
+                "triggers", "triggers/status", "triggers/finalizers",
+                "functionbuilds", "functionbuilds/status"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Core resources
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "pods", "pods/log", "events", "configmaps", "secrets",
+                "serviceaccounts", "namespaces"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "ingressclasses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["autoscaling", "autoscaling/v2"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # KEDA
+  - apiGroups: ["keda.sh"]
+    resources: ["scaledobjects", "scaledjobs", "triggerauthentications"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Leader election
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Policy
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: fn-operator
+  labels:
+    app.kubernetes.io/name: fn-operator
+    app.kubernetes.io/managed-by: kube-fn
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: fn-operator
+subjects:
+  - kind: ServiceAccount
+    name: fn-operator
+    namespace: fn-system
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fn-operator
+  namespace: fn-system
+  labels:
+    app.kubernetes.io/name: fn-operator
+    app.kubernetes.io/component: operator
+    app.kubernetes.io/managed-by: kube-fn
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fn-operator
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fn-operator
+        app.kubernetes.io/component: operator
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: fn-operator
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: fn-operator
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: operator
+          image: ghcr.io/kube-fn/operator:latest
+          imagePullPolicy: IfNotPresent
+          args:
+            - --leader-elect=true
+            - --metrics-bind-address=:8080
+            - --health-probe-bind-address=:8081
+            - --zap-log-level=$(LOG_LEVEL)
+          ports:
+            - name: metrics
+              containerPort: 8080
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          env:
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: fn-operator-config
+                  key: log-level
+                  optional: true
+            - name: WATCH_NAMESPACE
+              value: ""
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8081
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fn-operator-metrics
+  namespace: fn-system
+  labels:
+    app.kubernetes.io/name: fn-operator
+    app.kubernetes.io/component: operator
+spec:
+  selector:
+    app.kubernetes.io/name: fn-operator
+  ports:
+    - name: metrics
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: fn-operator
+  namespace: fn-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fn-operator
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fn-operator-config
+  namespace: fn-system
+data:
+  log-level: info
+  cluster-domain: cluster.local
+  ingress-class: nginx
+  cluster-issuer: letsencrypt-prod
+
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: fn-operator
+  namespace: fn-system
+  labels:
+    app.kubernetes.io/name: fn-operator
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fn-operator
+  endpoints:
+    - port: metrics
+      interval: 30s
+      path: /metrics

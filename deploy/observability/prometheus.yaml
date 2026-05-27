@@ -1,0 +1,156 @@
+---
+# PrometheusRule: alerting rules for kube-fn
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kube-fn-alerts
+  namespace: fn-system
+  labels:
+    prometheus: kube-prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: kube-fn.functions
+      interval: 30s
+      rules:
+        - alert: FunctionHighErrorRate
+          expr: |
+            (
+              rate(fn_gateway_requests_total{status=~"5.."}[5m])
+              /
+              rate(fn_gateway_requests_total[5m])
+            ) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+            component: gateway
+          annotations:
+            summary: "High error rate on function {{ $labels.path }}"
+            description: "Error rate is {{ $value | humanizePercentage }} (threshold: 5%)"
+            runbook: "https://docs.kube-fn.io/runbooks/high-error-rate"
+
+        - alert: FunctionHighLatency
+          expr: |
+            histogram_quantile(0.99,
+              rate(fn_gateway_request_duration_seconds_bucket[5m])
+            ) > 2
+          for: 5m
+          labels:
+            severity: warning
+            component: gateway
+          annotations:
+            summary: "High p99 latency on function {{ $labels.path }}"
+            description: "p99 latency is {{ $value | humanizeDuration }} (threshold: 2s)"
+            runbook: "https://docs.kube-fn.io/runbooks/high-latency"
+
+        - alert: FunctionScaleToZeroStuck
+          expr: |
+            (
+              kube_deployment_spec_replicas{namespace!="fn-system",
+                label_fn_kube_fn_io_function!=""}
+              > 0
+            )
+            and
+            (
+              kube_deployment_status_replicas_ready{namespace!="fn-system",
+                label_fn_kube_fn_io_function!=""}
+              == 0
+            )
+          for: 2m
+          labels:
+            severity: critical
+            component: runtime
+          annotations:
+            summary: "Function {{ $labels.label_fn_kube_fn_io_function }} pods not ready"
+            description: "Deployment has {{ $value }} desired replicas but 0 ready for 2+ minutes"
+
+        - alert: FunctionHighColdStartRate
+          expr: |
+            rate(fn_cold_starts_total[5m]) /
+            rate(fn_gateway_requests_total[5m]) > 0.10
+          for: 5m
+          labels:
+            severity: warning
+            component: autoscaler
+          annotations:
+            summary: "High cold start rate for function {{ $labels.function }}"
+            description: "{{ $value | humanizePercentage }} of requests are cold starts (threshold: 10%)"
+
+        - alert: BuildJobFailed
+          expr: |
+            kube_job_status_failed{namespace="fn-system",
+              label_fn_kube_fn_io_builder!=""}
+            > 0
+          labels:
+            severity: warning
+            component: builder
+          annotations:
+            summary: "Build job {{ $labels.job_name }} failed"
+            description: "Function build job has failed. Check logs for details."
+
+    - name: kube-fn.operator
+      rules:
+        - alert: OperatorDown
+          expr: |
+            absent(up{job="fn-operator", namespace="fn-system"} == 1)
+          for: 2m
+          labels:
+            severity: critical
+            component: operator
+          annotations:
+            summary: "kube-fn operator is down"
+            description: "No operator pods are running. CRD reconciliation has stopped."
+
+        - alert: OperatorReconcileErrors
+          expr: |
+            rate(controller_runtime_reconcile_errors_total{controller=~"function|revision|trigger"}[5m]) > 0.1
+          for: 5m
+          labels:
+            severity: warning
+            component: operator
+          annotations:
+            summary: "High reconcile error rate in {{ $labels.controller }} controller"
+            description: "{{ $value }} reconcile errors per second"
+
+    - name: kube-fn.gateway
+      rules:
+        - alert: GatewayDown
+          expr: |
+            absent(up{job="fn-gateway", namespace="fn-system"} == 1)
+          for: 1m
+          labels:
+            severity: critical
+            component: gateway
+          annotations:
+            summary: "kube-fn gateway is down"
+            description: "No gateway pods are running. All function invocations will fail."
+
+        - alert: GatewayHighRequestRate
+          expr: |
+            rate(fn_gateway_requests_total[1m]) > 10000
+          for: 5m
+          labels:
+            severity: warning
+            component: gateway
+          annotations:
+            summary: "Gateway is processing high request volume"
+            description: "{{ $value | humanize }} requests/sec — consider scaling the gateway"
+
+---
+# ServiceMonitor for the gateway
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: fn-gateway
+  namespace: fn-system
+  labels:
+    prometheus: kube-prometheus
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fn-gateway
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
