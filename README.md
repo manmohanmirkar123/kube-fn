@@ -56,31 +56,70 @@ curl -sSL https://raw.githubusercontent.com/manmohanmirkar123/kube-fn/main/hack/
 ```
 
 
-### Local dev cluster (kind)
+### Local dev cluster
+
+Two options are supported. Pick whichever tool you already have installed.
+
+#### kind
 
 ```bash
 git clone https://github.com/manmohanmirkar123/kube-fn.git
 cd kube-fn
-./hack/local-dev.sh   # sets up kind + ingress + cert-manager + KEDA + kube-fn
+./hack/local-dev.sh   # kind + local registry + ingress-nginx + cert-manager + KEDA + kube-fn
 ```
 
-Once the cluster is up, port-forward the gateway in a dedicated terminal and keep it running:
+Once the cluster is up, port-forward the gateway in a **separate terminal** and keep it running:
 
 ```bash
+# Terminal 2 — keep this running while you work
 kubectl port-forward -n fn-system svc/kube-fn-gateway 8080:80
 ```
 
-Then point the CLI at it (one-time):
+Point the CLI at it (one-time):
 
 ```bash
 fn config set api-server http://localhost:8080
 ```
 
+> **Note:** The port-forward must be running whenever you use `fn deploy` or any other CLI command. If you see `connection refused` on port 8080, the port-forward has stopped — restart it.
+
+#### minikube
+
+```bash
+git clone https://github.com/manmohanmirkar123/kube-fn.git
+cd kube-fn
+./hack/minikube-dev.sh   # minikube + registry addon + ingress addon + cert-manager + KEDA + kube-fn
+```
+
+The script prints the gateway URL when it finishes (e.g. `http://fn.192.168.49.2.nip.io`). Point the CLI at it:
+
+```bash
+fn config set api-server http://fn.<minikube-ip>.nip.io
+```
+
+No port-forward or `/etc/hosts` changes are needed — [nip.io](https://nip.io) resolves `fn.<ip>.nip.io` directly to the minikube node IP.
+
+| | kind | minikube |
+|--|--|--|
+| Prerequisites | kind, docker | minikube, docker |
+| Registry | separate Docker container on host | built-in registry addon |
+| Gateway URL | `http://localhost:8080` (port-forward) | `http://fn.<node-ip>.nip.io` |
+| Image loading | push to `localhost:5001` (fast) | `minikube image load` (slower) |
+| Worker nodes | 3 (control-plane + 2 workers) | 1 (single-node) |
+| Iteration speed | faster | slower |
+
 ### Deploy a function
 
 ```bash
 mkdir hello && cd hello
-echo 'def handler(e, ctx): return {"statusCode": 200, "body": "Hello!"}' > app.py
+
+cat > app.py << 'EOF'
+def handler(event, ctx):
+    return {"statusCode": 200, "body": "Hello!"}
+EOF
+
+touch requirements.txt   # required — tells Buildpacks this is a Python project
+
 fn init
 fn deploy
 
@@ -88,34 +127,153 @@ curl http://localhost:8080/hello
 # Hello!
 ```
 
+> **Note:** Always include a `requirements.txt` even if empty. Without it, Buildpacks may not detect the project as Python and the build will fail.
+
 See [docs/getting-started.md](docs/getting-started.md) for the full walkthrough.
 
 ---
 
-## Install (production)
+## Autoscaling
 
-### Helm
+kube-fn uses the **KEDA HTTP Add-on** for HTTP-based autoscaling. It handles both scale-to-zero and scale-out in a single component.
+
+### Scale-to-zero
+
+Functions start at 0 replicas. The KEDA interceptor queues incoming requests, wakes the pod, then forwards once it is ready. Cold start is typically 2–5 s for Python/Node and under 1 s for Go.
+
+```
+Request → Gateway → KEDA interceptor → (pod wakes) → function pod
+```
+
+### Scale-out (1 → N)
+
+KEDA monitors the number of in-flight requests at the interceptor. When the count exceeds `targetPendingRequests` (default: **10 per replica**), an additional replica is added up to `maxReplicas`.
+
+```
+ceil(concurrent_requests / targetPendingRequests) = desired replicas
+ceil(100 / 10) = 10 replicas
+```
+
+### Scale-down
+
+After traffic stops, the function scales down to 0 after `cooldownSeconds` (default: **60 s**).
+
+### Tuning
+
+Override defaults in `fn.yaml`:
+
+```yaml
+scaling:
+  minReplicas: 0        # 0 = scale-to-zero enabled
+  maxReplicas: 20       # upper bound
+  cooldownSeconds: 30   # seconds idle before scale-to-zero
+  targetConcurrency: 5  # in-flight requests per replica before adding another
+```
+
+### Load testing
 
 ```bash
-helm upgrade --install kube-fn \
-  oci://ghcr.io/kube-fn/charts/kube-fn \
-  --version 0.1.0 \
-  --namespace fn-system --create-namespace \
-  --set installCRDs=true \
-  --set global.clusterDomain=fn.example.com \
-  --set builder.registry=registry.example.com/functions \
-  --set gateway.ingress.enabled=true \
-  --set "gateway.ingress.hosts[0].host=api.fn.example.com" \
-  --wait
+# Install hey
+brew install hey
+
+# Sustained load — watch pods scale up in another terminal
+hey -z 90s -c 100 http://localhost:8080/hello-python &
+watch kubectl get pods -n default
 ```
+
+With `-c 100` and `targetConcurrency=10`, expect ~10 pods to come up within two KEDA polling cycles (~20 s).
+
+---
+
+## Deploy on an on-premise cluster
+
+`hack/onprem-deploy.sh` installs all prerequisites (ingress-nginx, cert-manager, KEDA), builds and pushes the operator and gateway images, and deploys kube-fn via Helm in one command.
 
 ### Prerequisites
 
-- Kubernetes 1.28+
-- cert-manager (TLS) — `helm install cert-manager jetstack/cert-manager`
-- KEDA (scale-to-zero) — `helm install keda kedacore/keda`
-- ingress-nginx (ingress) — `helm install ingress-nginx ingress-nginx/ingress-nginx`
-- A container registry accessible from the cluster
+- Kubernetes 1.28+ (3-node or larger cluster recommended)
+- `kubectl` pointing at the cluster, `helm`, and `docker` installed on your machine
+- A container registry reachable from the cluster nodes (Docker Hub, GHCR, Harbor, or self-hosted)
+- DNS record pointing your chosen hostname at the cluster's ingress load balancer IP
+
+### First deploy
+
+```bash
+./hack/onprem-deploy.sh \
+  --registry      registry.example.com \
+  --registry-user myuser \
+  --registry-pass mytoken \
+  --gateway-host  fn.example.com \
+  --version       0.1.0
+```
+
+This will:
+1. Install ingress-nginx, cert-manager (with a `selfsigned` ClusterIssuer), and KEDA
+2. Build and push the operator and gateway images to your registry
+3. Create the `fn-registry-credentials` secret used by builder jobs
+4. Install the kube-fn Helm chart
+
+### Upgrade after a code change
+
+Pass `--skip-ingress --skip-cert-manager --skip-keda` to skip infra installs and only rebuild/push images and upgrade the Helm release:
+
+```bash
+./hack/onprem-deploy.sh \
+  --registry      registry.example.com \
+  --registry-user myuser \
+  --registry-pass mytoken \
+  --gateway-host  fn.example.com \
+  --version       0.1.1 \
+  --skip-ingress --skip-cert-manager --skip-keda
+```
+
+### Use an existing registry without rebuilding
+
+```bash
+./hack/onprem-deploy.sh \
+  --registry      registry.example.com \
+  --gateway-host  fn.example.com \
+  --version       0.1.0 \
+  --skip-ingress --skip-cert-manager --skip-keda \
+  --skip-build
+```
+
+### Use Let's Encrypt instead of self-signed TLS
+
+Create a `letsencrypt-prod` ClusterIssuer in your cluster first, then pass:
+
+```bash
+./hack/onprem-deploy.sh \
+  ... \
+  --cluster-issuer letsencrypt-prod
+```
+
+### Manual Helm install
+
+If you prefer to drive Helm directly:
+
+```bash
+helm upgrade --install kube-fn ./helm/kube-fn \
+  --namespace fn-system --create-namespace \
+  --set installCRDs=true \
+  --set "operator.image.repository=registry.example.com/kube-fn/operator" \
+  --set "operator.image.tag=0.1.0" \
+  --set "gateway.image.repository=registry.example.com/kube-fn/gateway" \
+  --set "gateway.image.tag=0.1.0" \
+  --set "builder.registry.url=registry.example.com" \
+  --set "builder.registry.pushHost=registry.example.com" \
+  --set "builder.registry.pullHost=registry.example.com" \
+  --set "builder.registry.credentialsSecret=fn-registry-credentials" \
+  --set "gateway.ingress.enabled=true" \
+  --set "gateway.ingress.hosts[0].host=fn.example.com" \
+  --set "gateway.ingress.hosts[0].paths[0].path=/" \
+  --set "gateway.ingress.hosts[0].paths[0].pathType=Prefix" \
+  --set "gateway.ingress.tls[0].secretName=fn-gateway-tls" \
+  --set "gateway.ingress.tls[0].hosts[0]=fn.example.com" \
+  --wait --timeout 10m
+```
+
+> **Note:** `builder.registry` is a map — use `builder.registry.url`, not `builder.registry`.
 
 ---
 
@@ -535,15 +693,31 @@ target/
 ./hack/cleanup.sh
 ```
 
-This deletes all deployed functions, triggers, and revisions, then uninstalls the kube-fn Helm release and removes the `fn-system` namespace. The kind cluster keeps running so you can reinstall fresh with `./hack/local-dev.sh`.
+This deletes all deployed functions, triggers, and revisions, then uninstalls the kube-fn Helm release and removes the `fn-system` namespace. The cluster keeps running so you can reinstall fresh.
 
-### Tear down everything
+### Tear down everything (kind)
 
 ```bash
 ./hack/cleanup.sh --all
 ```
 
-Additionally removes KEDA, cert-manager, ingress-nginx, the kind cluster (`kube-fn-dev`), and the local registry container (`kind-registry`).
+Deletes the kind cluster (`kube-fn-dev`) and the local registry container (`kind-registry`). The cluster deletion is done via `kind delete cluster` which removes everything instantly without triggering admission webhooks — this avoids hangs that can occur when the cluster is in a degraded state.
+
+### Tear down everything (minikube)
+
+```bash
+# Stop without deleting (cluster state is preserved)
+minikube stop -p kube-fn-dev
+
+# Delete the cluster and all its resources
+minikube delete -p kube-fn-dev
+```
+
+Or via Make:
+
+```bash
+make minikube-down   # equivalent to minikube delete -p kube-fn-dev
+```
 
 ### Manual steps (if needed)
 
@@ -561,7 +735,7 @@ kubectl delete namespace fn-system
 # Delete the kind cluster
 kind delete cluster --name kube-fn-dev
 
-# Remove the local registry container
+# Remove the local registry container (kind only)
 docker stop kind-registry && docker rm kind-registry
 ```
 
@@ -577,9 +751,35 @@ make build      # build all binaries
 make test       # run unit tests
 make lint       # golangci-lint
 
-./hack/local-dev.sh     # local kind cluster
-make kind-load          # load dev images into cluster
+# kind workflow
+./hack/local-dev.sh     # create kind cluster (full stack)
+make deploy             # rebuild images + helm upgrade (uses localhost:5001 by default)
+
+# minikube workflow
+./hack/minikube-dev.sh  # create minikube cluster
+make minikube-load      # rebuild and reload dev images
 ```
+
+`make deploy` defaults to the local kind registry (`localhost:5001/kube-fn/*:dev`). Override for production:
+
+```bash
+make deploy LOCAL_REGISTRY=ghcr.io/myorg LOCAL_IMAGE_TAG=v1.2.0
+```
+
+### Troubleshooting: kind cluster networking
+
+On long-running kind clusters, kube-proxy on the control-plane node can lose its iptables rules. Symptoms: `FailedGetExternalMetric` on ScaledObjects, KEDA scaling stops working. Fix:
+
+```bash
+# Restart all KEDA components
+kubectl rollout restart deployment -n keda
+kubectl rollout status deployment -n keda --timeout=3m
+
+# If the external metrics API remains unavailable, reset the cluster
+./hack/local-dev.sh --reset
+```
+
+This is a known kind + KEDA interaction — CoreDNS is sometimes not ready when KEDA bootstraps its gRPC connection to the metrics server. `./hack/local-dev.sh` already restarts KEDA post-install to avoid this on fresh clusters.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 

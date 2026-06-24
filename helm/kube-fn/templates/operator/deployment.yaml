@@ -78,6 +78,9 @@ spec:
             {{- if .Values.operator.watchNamespace }}
             - --namespace={{ .Values.operator.watchNamespace }}
             {{- end }}
+            {{- if .Values.httpAddOn.enabled }}
+            - --keda-http-addon=true
+            {{- end }}
           ports:
             - name: metrics
               containerPort: {{ .Values.operator.metrics.port }}

@@ -46,11 +46,13 @@ spec:
           type: RuntimeDefault
       affinity:
         podAntiAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector:
-                matchLabels:
-                  {{- include "kube-fn.gateway.selectorLabels" . | nindent 18 }}
-              topologyKey: kubernetes.io/hostname
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    {{- include "kube-fn.gateway.selectorLabels" . | nindent 20 }}
+                topologyKey: kubernetes.io/hostname
       {{- with .Values.gateway.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -74,6 +76,9 @@ spec:
             - --registry-push-host={{ .Values.builder.registry.pushHost }}
             - --registry-pull-host={{ .Values.builder.registry.pullHost }}
             - --build-namespace={{ .Release.Namespace }}
+            {{- if .Values.httpAddOn.enabled }}
+            - --keda-http-interceptor-url={{ .Values.httpAddOn.interceptorURL }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080

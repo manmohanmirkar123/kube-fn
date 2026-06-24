@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httputil"
@@ -16,26 +15,34 @@ import (
 
 // FunctionProxy routes incoming HTTP requests to the correct function service.
 type FunctionProxy struct {
-	k8s            *k8sclient.Client
-	log            *zap.Logger
-	mu             sync.RWMutex
-	endpoints      map[string]string // fnName/namespace → service URL
+	k8s              *k8sclient.Client
+	log              *zap.Logger
+	mu               sync.RWMutex
+	endpoints        map[string]string // fnName/namespace → service URL
 	coldStartTimeout time.Duration
+	// interceptorURL is the KEDA HTTP add-on interceptor address. When non-empty,
+	// all function traffic is sent there with a virtual Host header so the
+	// interceptor can match HTTPScaledObjects and queue requests during scale-up.
+	interceptorURL string
 }
 
-// New returns a FunctionProxy.
-func New(k8s *k8sclient.Client, log *zap.Logger) *FunctionProxy {
+// New returns a FunctionProxy. interceptorURL should be the full URL of the
+// KEDA HTTP add-on interceptor proxy (e.g.
+// "http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080"),
+// or empty to route directly to function services.
+func New(k8s *k8sclient.Client, log *zap.Logger, interceptorURL string) *FunctionProxy {
 	return &FunctionProxy{
 		k8s:              k8s,
 		log:              log,
 		endpoints:        make(map[string]string),
 		coldStartTimeout: 30 * time.Second,
+		interceptorURL:   interceptorURL,
 	}
 }
 
 // ServeHTTP proxies the request to the appropriate function service.
 func (p *FunctionProxy) ServeHTTP(w http.ResponseWriter, r *http.Request, fnName, namespace string) {
-	target, err := p.resolveEndpoint(r.Context(), fnName, namespace)
+	target, err := p.resolveEndpoint(fnName, namespace)
 	if err != nil {
 		p.log.Error("resolving endpoint", zap.Error(err), zap.String("function", fnName))
 		http.Error(w, "function unavailable", http.StatusServiceUnavailable)
@@ -48,20 +55,34 @@ func (p *FunctionProxy) ServeHTTP(w http.ResponseWriter, r *http.Request, fnName
 		return
 	}
 
-	proxy := httputil.NewSingleHostReverseProxy(targetURL)
-	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		p.log.Error("proxy error", zap.Error(err), zap.String("function", fnName))
-		http.Error(w, "upstream error", http.StatusBadGateway)
-	}
+	// Build a virtualHost header that matches HTTPScaledObject.spec.hosts so the
+	// KEDA interceptor can route and scale the correct function.
+	virtualHost := fnName + "." + namespace
 
-	// Inject function metadata headers
-	r.Header.Set("X-Fn-Function-Name", fnName)
-	r.Header.Set("X-Fn-Namespace", namespace)
+	proxy := &httputil.ReverseProxy{
+		Director: func(req *http.Request) {
+			req.URL.Scheme = targetURL.Scheme
+			req.URL.Host = targetURL.Host
+			if p.interceptorURL != "" {
+				req.Host = virtualHost
+			}
+			req.Header.Set("X-Fn-Function-Name", fnName)
+			req.Header.Set("X-Fn-Namespace", namespace)
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			p.log.Error("proxy error", zap.Error(err), zap.String("function", fnName))
+			http.Error(w, "upstream error", http.StatusBadGateway)
+		},
+	}
 
 	proxy.ServeHTTP(w, r)
 }
 
-func (p *FunctionProxy) resolveEndpoint(ctx context.Context, fnName, namespace string) (string, error) {
+func (p *FunctionProxy) resolveEndpoint(fnName, namespace string) (string, error) {
+	if p.interceptorURL != "" {
+		return p.interceptorURL, nil
+	}
+
 	key := namespace + "/" + fnName
 
 	p.mu.RLock()
@@ -88,3 +109,4 @@ func (p *FunctionProxy) InvalidateEndpoint(fnName, namespace string) {
 	delete(p.endpoints, namespace+"/"+fnName)
 	p.mu.Unlock()
 }
+

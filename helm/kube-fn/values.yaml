@@ -135,6 +135,17 @@ autoscaler:
   defaultCooldownSeconds: 60
 
 # ──────────────────────────────────────────────────────────────────────────────
+# KEDA HTTP Add-on (request-count autoscaling + true HTTP scale-to-zero)
+# Requires keda-add-ons-http to be installed (the scripts install it separately).
+# When enabled=true the gateway routes function traffic through the KEDA
+# interceptor and the operator creates HTTPScaledObjects instead of HPAs.
+# ──────────────────────────────────────────────────────────────────────────────
+httpAddOn:
+  enabled: true
+  interceptorURL: "http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080"
+  targetPendingRequests: 10
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Observability
 # ──────────────────────────────────────────────────────────────────────────────
 observability:

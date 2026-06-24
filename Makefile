@@ -14,7 +14,9 @@ LDFLAGS := -s -w \
 
 GO        := go
 GOFLAGS   :=
-IMAGE_REPO ?= ghcr.io/kube-fn/kube-fn
+IMAGE_REPO     ?= ghcr.io/kube-fn/kube-fn
+LOCAL_REGISTRY ?= localhost:5001
+LOCAL_IMAGE_TAG ?= dev
 CLUSTER   ?= kube-fn-dev
 NAMESPACE ?= fn-system
 
@@ -22,6 +24,7 @@ NAMESPACE ?= fn-system
         docker-build docker-push \
         helm-lint helm-package \
         kind-up kind-down kind-load \
+        minikube-up minikube-reset minikube-down minikube-load \
         deploy undeploy \
         generate manifests \
         clean help
@@ -103,14 +106,39 @@ kind-reset: ## Destroy and recreate the kind cluster
 kind-down: ## Destroy the kind cluster
 	kind delete cluster --name $(CLUSTER)
 
+## ── Minikube Dev Cluster ─────────────────────────────────────────────────────
+
+minikube-up: ## Create minikube cluster and install kube-fn
+	bash hack/minikube-dev.sh
+
+minikube-reset: ## Destroy and recreate the minikube cluster
+	bash hack/minikube-dev.sh --reset
+
+minikube-down: ## Delete the minikube cluster
+	minikube delete -p $(CLUSTER)
+
+minikube-load: ## Build images and reload them into the running minikube cluster
+	docker build -t kube-fn/operator:dev -f controller/Dockerfile .
+	docker build -t kube-fn/gateway:dev  -f gateway/Dockerfile .
+	minikube image load kube-fn/operator:dev -p $(CLUSTER)
+	minikube image load kube-fn/gateway:dev  -p $(CLUSTER)
+
 ## ── Deploy ───────────────────────────────────────────────────────────────────
 
-deploy: ## Install / upgrade kube-fn via Helm
+deploy: ## Install / upgrade kube-fn via Helm (uses local registry images for kind dev)
 	helm dependency build helm/kube-fn
 	helm upgrade --install kube-fn helm/kube-fn \
 	  --namespace $(NAMESPACE) --create-namespace \
 	  --set installCRDs=true \
-	  --wait
+	  --set "operator.image.repository=$(LOCAL_REGISTRY)/kube-fn/operator" \
+	  --set "operator.image.tag=$(LOCAL_IMAGE_TAG)" \
+	  --set "operator.image.pullPolicy=Always" \
+	  --set "gateway.image.repository=$(LOCAL_REGISTRY)/kube-fn/gateway" \
+	  --set "gateway.image.tag=$(LOCAL_IMAGE_TAG)" \
+	  --set "gateway.image.pullPolicy=Always" \
+	  --set "builder.registry.pushHost=kind-registry:5000" \
+	  --set "builder.registry.pullHost=$(LOCAL_REGISTRY)" \
+	  --wait --timeout 10m
 
 undeploy: ## Uninstall kube-fn
 	helm uninstall kube-fn --namespace $(NAMESPACE) || true

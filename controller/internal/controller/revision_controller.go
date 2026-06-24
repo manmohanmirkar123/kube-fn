@@ -26,8 +26,9 @@ const revisionFinalizer = "fn.kube-fn.io/revision-finalizer"
 // RevisionReconciler reconciles Revision CRs.
 type RevisionReconciler struct {
 	client.Client
-	Scheme   *runtime.Scheme
-	Recorder record.EventRecorder
+	Scheme              *runtime.Scheme
+	Recorder            record.EventRecorder
+	KEDAHTTPAddonEnabled bool // true when keda-add-ons-http is installed in the cluster
 }
 
 // +kubebuilder:rbac:groups=fn.kube-fn.io,resources=revisions,verbs=get;list;watch;create;update;patch;delete
@@ -76,11 +77,25 @@ func (r *RevisionReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{RequeueAfter: 15 * time.Second}, nil
 	}
 
-	// Ensure autoscaler
+	// Ensure autoscaler — KEDA HTTP add-on when enabled, otherwise native HPA.
 	hpaReconciler := reconciler.NewHPAReconciler(r.Client, r.Scheme)
-	if rev.Spec.Config.Scaling.Provider == fnv1alpha1.AutoscalerHPA || rev.Spec.Config.Scaling.Provider == "" {
+	httpSOReconciler := reconciler.NewHTTPSOReconciler(r.Client, r.Scheme)
+	useKEDA := r.KEDAHTTPAddonEnabled && rev.Spec.Config.Scaling.Provider != fnv1alpha1.AutoscalerHPA
+	if useKEDA {
+		if err := httpSOReconciler.EnsureHTTPScaledObject(ctx, rev); err != nil {
+			log.Error(err, "reconciling HTTPScaledObject")
+		}
+		// Remove any stale HPA left from a previous provider setting.
+		if err := hpaReconciler.DeleteHPA(ctx, rev); err != nil {
+			log.Error(err, "removing stale HPA")
+		}
+	} else {
 		if err := hpaReconciler.EnsureHPA(ctx, rev); err != nil {
 			log.Error(err, "reconciling HPA")
+		}
+		// Remove any stale HTTPScaledObject left from a previous provider setting.
+		if err := httpSOReconciler.DeleteHTTPScaledObject(ctx, rev); err != nil {
+			log.Error(err, "removing stale HTTPScaledObject")
 		}
 	}
 

@@ -65,13 +65,13 @@ type mux struct {
 }
 
 // New returns the root HTTP handler.
-func New(k8s *k8sclient.Client, authProvider *auth.Provider, log *zap.Logger, clusterDomain, registryPushHost, registryPullHost, buildNamespace, defaultNamespace string) http.Handler {
+func New(k8s *k8sclient.Client, authProvider *auth.Provider, log *zap.Logger, clusterDomain, registryPushHost, registryPullHost, buildNamespace, defaultNamespace, kedaInterceptorURL string) http.Handler {
 	m := &mux{
 		k8s:              k8s,
 		authProvider:     authProvider,
 		log:              log,
 		clusterDomain:    clusterDomain,
-		fnProxy:          proxy.New(k8s, log),
+		fnProxy:          proxy.New(k8s, log, kedaInterceptorURL),
 		registryPushHost: registryPushHost,
 		registryPullHost: registryPullHost,
 		buildNamespace:   buildNamespace,

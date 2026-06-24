@@ -23,6 +23,12 @@ info()    { echo -e "${CYAN}[info]${NC}  $*"; }
 success() { echo -e "${GREEN}[ok]${NC}    $*"; }
 warn()    { echo -e "${RED}[warn]${NC}  $*"; }
 
+if [ "$ALL" = true ]; then
+  # When deleting the full cluster, skip all kubectl/helm calls —
+  # kind delete cluster removes everything instantly without webhook timeouts.
+  info "Full teardown requested — skipping per-resource cleanup (kind handles it)"
+else
+
 # ── 1. Strip finalizers and delete all deployed functions ─────────────────────
 info "Deleting all functions..."
 for resource in functions triggers revisions functionbuilds; do
@@ -38,7 +44,7 @@ for i in items:
     kubectl patch "$resource" "$name" -n "$ns" \
       -p '{"metadata":{"finalizers":[]}}' --type=merge 2>/dev/null || true
   done
-  kubectl delete "$resource" --all --all-namespaces --ignore-not-found 2>/dev/null || true
+  kubectl delete "$resource" --all --all-namespaces --ignore-not-found --timeout=30s 2>/dev/null || true
 done
 success "Functions removed"
 
@@ -55,6 +61,8 @@ kubectl delete crd \
 kubectl delete namespace "$NAMESPACE" --ignore-not-found --wait=false 2>/dev/null || true
 success "kube-fn uninstalled"
 
+fi  # end of kubectl-based cleanup block
+
 if [ "$ALL" = false ]; then
   echo ""
   echo "Done. Cluster '${CLUSTER_NAME}' is still running."
@@ -62,12 +70,7 @@ if [ "$ALL" = false ]; then
   exit 0
 fi
 
-# ── 3. Delete supporting components ──────────────────────────────────────────
-# When deleting the full cluster, skip per-namespace helm uninstalls —
-# kind delete cluster removes everything instantly and avoids webhook timeouts.
-info "Skipping per-component uninstall (kind cluster deletion handles this)"
-
-# ── 4. Delete kind cluster ────────────────────────────────────────────────────
+# ── 3. Delete kind cluster (removes everything instantly, no webhook timeouts) ─
 if kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"; then
   info "Deleting kind cluster '${CLUSTER_NAME}'..."
   kind delete cluster --name "$CLUSTER_NAME"
@@ -76,7 +79,7 @@ else
   warn "Cluster '${CLUSTER_NAME}' not found — skipping"
 fi
 
-# ── 5. Remove local registry container ───────────────────────────────────────
+# ── 4. Remove local registry container ───────────────────────────────────────
 if docker inspect "$REGISTRY_NAME" >/dev/null 2>&1; then
   info "Removing local registry container '${REGISTRY_NAME}'..."
   docker stop "$REGISTRY_NAME" && docker rm "$REGISTRY_NAME"

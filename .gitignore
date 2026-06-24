@@ -12,6 +12,7 @@ bin/
 *.test
 *.out
 coverage.html
+coverage.out
 vendor/
 
 # Helm chart dependencies

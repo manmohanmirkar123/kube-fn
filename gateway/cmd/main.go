@@ -21,20 +21,21 @@ import (
 
 func main() {
 	var (
-		port             int
-		tlsPort          int
-		tlsCert          string
-		tlsKey           string
-		authMode         string
-		jwksURL          string
-		namespace        string
-		kubeconfig       string
-		logLevel         string
-		clusterDomain    string
-		registryPushHost string
-		registryPullHost string
-		buildNamespace   string
-		defaultNamespace string
+		port               int
+		tlsPort            int
+		tlsCert            string
+		tlsKey             string
+		authMode           string
+		jwksURL            string
+		namespace          string
+		kubeconfig         string
+		logLevel           string
+		clusterDomain      string
+		registryPushHost   string
+		registryPullHost   string
+		buildNamespace     string
+		defaultNamespace   string
+		kedaInterceptorURL string
 	)
 
 	flag.IntVar(&port, "port", 8080, "HTTP port (health checks and internal traffic)")
@@ -51,6 +52,7 @@ func main() {
 	flag.StringVar(&registryPullHost, "registry-pull-host", "localhost:5001", "Registry host embedded in the returned image URI for k8s image pulls")
 	flag.StringVar(&buildNamespace, "build-namespace", "fn-system", "Namespace where build Jobs and ConfigMaps are created")
 	flag.StringVar(&defaultNamespace, "default-namespace", "default", "Default namespace for function proxy requests")
+	flag.StringVar(&kedaInterceptorURL, "keda-http-interceptor-url", "", "KEDA HTTP add-on interceptor URL (empty = route directly to function services)")
 	flag.Parse()
 
 	// Logger
@@ -86,7 +88,7 @@ func main() {
 	authProvider := auth.New(authMode, jwksURL, logger)
 
 	// Router
-	mux := router.New(k8s, authProvider, logger, clusterDomain, registryPushHost, registryPullHost, buildNamespace, defaultNamespace)
+	mux := router.New(k8s, authProvider, logger, clusterDomain, registryPushHost, registryPullHost, buildNamespace, defaultNamespace, kedaInterceptorURL)
 
 	// Plain HTTP server (health + non-TLS)
 	plainServer := &http.Server{

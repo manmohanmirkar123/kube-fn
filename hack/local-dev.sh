@@ -116,6 +116,15 @@ install_keda() {
   success "KEDA ready"
 }
 
+install_keda_http_addon() {
+  info "Installing KEDA HTTP add-on"
+  helm upgrade --install keda-http-add-on keda-add-ons-http \
+    --repo https://kedacore.github.io/charts \
+    --namespace keda --create-namespace \
+    --wait --timeout 5m
+  success "KEDA HTTP add-on ready"
+}
+
 build_and_load_images() {
   local image_repo="localhost:${REGISTRY_PORT}/kube-fn"
 
@@ -148,6 +157,7 @@ install_kube_fn() {
     --set "gateway.image.tag=dev" \
     --set "gateway.image.pullPolicy=Always" \
     --set "builder.registry.url=localhost:${REGISTRY_PORT}" \
+    --set httpAddOn.enabled=true \
     --set gateway.ingress.enabled=true \
     --set "gateway.ingress.hosts[0].host=fn.localhost" \
     --set "gateway.ingress.hosts[0].paths[0].path=/" \
@@ -187,6 +197,7 @@ connect_registry
 install_nginx_ingress
 install_cert_manager
 install_keda
+install_keda_http_addon
 build_and_load_images
 install_kube_fn
 print_summary

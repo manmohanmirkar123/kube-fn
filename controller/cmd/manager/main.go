@@ -35,6 +35,7 @@ func main() {
 		watchNamespace       string
 		logLevel             string
 		clusterDomain        string
+		kedaHTTPAddon        bool
 	)
 
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "Address for the metrics endpoint")
@@ -43,6 +44,7 @@ func main() {
 	flag.StringVar(&watchNamespace, "namespace", "", "Namespace to watch (empty = all namespaces)")
 	flag.StringVar(&logLevel, "zap-log-level", "info", "Log level: debug, info, warn, error")
 	flag.StringVar(&clusterDomain, "cluster-domain", "cluster.local", "Kubernetes cluster domain used for function ingress hostnames")
+	flag.BoolVar(&kedaHTTPAddon, "keda-http-addon", false, "Enable KEDA HTTP add-on: creates HTTPScaledObjects instead of HPAs for request-count autoscaling and scale-to-zero")
 	flag.Parse()
 
 	level := zapcore.InfoLevel
@@ -87,9 +89,10 @@ func main() {
 	}
 
 	if err := (&controller.RevisionReconciler{
-		Client:   mgr.GetClient(),
-		Scheme:   mgr.GetScheme(),
-		Recorder: mgr.GetEventRecorderFor("revision-controller"),
+		Client:               mgr.GetClient(),
+		Scheme:               mgr.GetScheme(),
+		Recorder:             mgr.GetEventRecorderFor("revision-controller"),
+		KEDAHTTPAddonEnabled: kedaHTTPAddon,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create RevisionReconciler")
 		os.Exit(1)
