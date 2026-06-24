@@ -76,10 +76,10 @@ func init() {
 	rootCmd.PersistentFlags().StringP("output", "o", "table", "Output format: table, json, yaml")
 	rootCmd.PersistentFlags().BoolP("verbose", "v", false, "Verbose output")
 
-	viper.BindPFlag("namespace", rootCmd.PersistentFlags().Lookup("namespace"))
-	viper.BindPFlag("context", rootCmd.PersistentFlags().Lookup("context"))
-	viper.BindPFlag("api-server", rootCmd.PersistentFlags().Lookup("api-url"))
-	viper.BindPFlag("output", rootCmd.PersistentFlags().Lookup("output"))
+	_ = viper.BindPFlag("namespace", rootCmd.PersistentFlags().Lookup("namespace"))
+	_ = viper.BindPFlag("context", rootCmd.PersistentFlags().Lookup("context"))
+	_ = viper.BindPFlag("api-server", rootCmd.PersistentFlags().Lookup("api-url"))
+	_ = viper.BindPFlag("output", rootCmd.PersistentFlags().Lookup("output"))
 
 	rootCmd.AddCommand(
 		newInitCmd(),
@@ -155,7 +155,3 @@ func printWarning(format string, args ...interface{}) {
 	fmt.Fprintf(os.Stderr, color.YellowString("⚠ ")+format+"\n", args...)
 }
 
-// printError prints a red error message.
-func printError(format string, args ...interface{}) {
-	fmt.Fprintf(os.Stderr, color.RedString("✗ ")+format+"\n", args...)
-}

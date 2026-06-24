@@ -79,7 +79,7 @@ func TestProxy_ReverseProxy_MockBackend(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Backend", "test")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"message":"Hello from backend"}`))
+		_, _ = w.Write([]byte(`{"message":"Hello from backend"}`))
 	}))
 	defer backend.Close()
 
@@ -195,7 +195,7 @@ func TestProxy_ErrorHandling(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tt.backendStatus)
-				w.Write([]byte(tt.backendBody))
+				_, _ = w.Write([]byte(tt.backendBody))
 			}))
 			defer backend.Close()
 
@@ -275,7 +275,7 @@ func TestProxy_LargePayload(t *testing.T) {
 			t.Errorf("Received body size = %d, want %d", len(body), len(largeBody))
 		}
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
+		_, _ = w.Write([]byte("OK"))
 	}))
 	defer backend.Close()
 
@@ -305,7 +305,7 @@ func TestProxy_StreamingResponse(t *testing.T) {
 		}
 
 		for i := 0; i < 3; i++ {
-			w.Write([]byte("chunk\n"))
+			_, _ = w.Write([]byte("chunk\n"))
 			flusher.Flush()
 			time.Sleep(10 * time.Millisecond)
 		}

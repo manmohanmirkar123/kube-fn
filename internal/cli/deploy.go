@@ -191,7 +191,7 @@ func streamBuildLogs(ctx context.Context, buildID string) error {
 	for {
 		n, err := logs.Read(buf)
 		if n > 0 {
-			bar.Add(1)
+			_ = bar.Add(1)
 		}
 		if err == io.EOF {
 			break
@@ -200,7 +200,7 @@ func streamBuildLogs(ctx context.Context, buildID string) error {
 			return err
 		}
 	}
-	bar.Finish()
+	_ = bar.Finish()
 	return nil
 }
 
@@ -221,13 +221,13 @@ func pollBuildStatus(ctx context.Context, buildID string, bar *progressbar.Progr
 			if err != nil {
 				continue
 			}
-			bar.Add(1)
+			_ = bar.Add(1)
 			switch status.Phase {
 			case "Pushed":
-				bar.Finish()
+				_ = bar.Finish()
 				return nil
 			case "Failed":
-				bar.Finish()
+				_ = bar.Finish()
 				return fmt.Errorf("%s", status.Message)
 			}
 		}
@@ -241,14 +241,14 @@ func waitForReady(ctx context.Context, name string, timeout time.Duration) error
 		progressbar.OptionSpinnerType(14),
 		progressbar.OptionSetWriter(os.Stderr),
 	)
-	defer bar.Finish()
+	defer func() { _ = bar.Finish() }()
 
 	for time.Now().Before(deadline) {
 		fn, err := apiClient.GetFunction(ctx, name)
 		if err == nil && fn.Status == "Ready" {
 			return nil
 		}
-		bar.Add(1)
+		_ = bar.Add(1)
 		time.Sleep(3 * time.Second)
 	}
 	return fmt.Errorf("timed out waiting for %s to become ready", name)

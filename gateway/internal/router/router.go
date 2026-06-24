@@ -367,7 +367,10 @@ func (m *mux) handleRollback(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		RevisionName string `json:"revisionName"`
 	}
-	json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
 
 	fn, err := m.k8s.RollbackFunction(r.Context(), name, ns, req.RevisionName)
 	if err != nil {
@@ -611,13 +614,13 @@ func (rw *responseWriter) WriteHeader(status int) {
 
 func jsonOK(w http.ResponseWriter, v interface{}) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func jsonError(w http.ResponseWriter, msg string, code int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"code":    code,
 		"message": msg,
 	})

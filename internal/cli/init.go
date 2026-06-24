@@ -190,11 +190,11 @@ func runInteractiveInit(name string) error {
 	maxStr := prompt(reader, "Max replicas", "10")
 
 	timeout := 30
-	fmt.Sscan(timeoutStr, &timeout)
+	_, _ = fmt.Sscan(timeoutStr, &timeout)
 	minReplicas := 0
-	fmt.Sscan(minStr, &minReplicas)
+	_, _ = fmt.Sscan(minStr, &minReplicas)
 	maxReplicas := 10
-	fmt.Sscan(maxStr, &maxReplicas)
+	_, _ = fmt.Sscan(maxStr, &maxReplicas)
 
 	_ = memory // stored in fn.yaml resources field
 
